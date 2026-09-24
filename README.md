@@ -87,11 +87,25 @@ Render will build and deploy your application automatically!
 
 ## Technical Details
 
-VXP files are ELF 32-bit ARM executables with metadata tags. This tool:
-- Parses the ELF structure
-- Locates or creates IMSI metadata tag
-- Embeds your IMSI (prefixed with '9' as per MRE spec)
-- Generates patched file for download
+The patcher supports the VDE10-footer VXP layout represented by the supplied
+patcher implementation. Its tag table uses little-endian 32-bit tag IDs and
+lengths, ends with a zero-ID/zero-length entry, and is located through the
+footer's absolute offset. It does not guess the metadata location from ELF
+section headers. Unsupported or malformed layouts are rejected without
+producing a patched download.
+
+For an IMSI-bound file, the patcher writes tag `0x12` as exactly 16 ASCII bytes:
+`9` followed by the 15-digit IMSI, with no NUL terminator. It preserves the
+payload and non-signature footer fields, normalizes the app/key IDs used by this
+format, and clears the signature bytes because they are no longer valid after
+modification. A patched file is intended for the matching SIM; the supplied MRE
+documentation notes that simulator behavior may differ from target handsets.
+
+The attached `mre_vxpatch_technical_specification` describes a conflicting
+1-byte-ID/2-byte-length format. The public [MRE tag-format reference](https://lpcwiki.miraheze.org/wiki/MediaTek_MRE/Tag_format)
+instead describes 4-byte IDs and 4-byte lengths. This app follows the latter
+tag framing and the VDE10-footer structure in its parser; actual handset
+validation still requires a real VXP sample and target device.
 
 ## License
 

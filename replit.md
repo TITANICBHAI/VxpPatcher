@@ -48,10 +48,11 @@ A server-side VXP patcher web application that patches MediaTek MRE VXP files wi
 
 ### Key Components
 1. **VXP Patcher Logic** (`vxp_patcher.py`):
-   - Parses ELF binary structure
-   - Locates metadata tags section
-   - Inserts/updates IMSI tag (TAG_IMSI = 0x01)
-   - IMSI format: 15 digits, prefixed with '9' in tag
+   - Parses the VDE10-footer VXP layout and validates the tag table
+   - Uses the footer's absolute tag-table offset, not an ELF section-header guess
+   - Inserts/updates IMSI tag `0x12` as ASCII `9` + 15 IMSI digits, without a NUL
+   - Preserves the payload and clears the signature bytes after modification
+   - Rejects malformed or unsupported layouts without returning patched output
 
 2. **Flask Application** (`app.py`):
    - GET /: Serves HTML form
@@ -90,18 +91,19 @@ A server-side VXP patcher web application that patches MediaTek MRE VXP files wi
 ## Technical Notes
 
 ### VXP File Format
-- ELF 32-bit LSB executable (ARM architecture)
-- Metadata tags appended after ELF sections
-- Tag structure: [tag_id:1 byte][length:2 bytes][data:variable]
-- IMSI tag ID: 0x01
-- End tag ID: 0xFF
+- Tag entries use little-endian 32-bit ID + 32-bit length + value bytes
+- The table ends with a zero-ID / zero-length entry
+- The VDE10 footer stores an absolute offset to the tag table
+- The parser accepts the fixed 86-byte VDE10-footer layout and rejects others
+- The supplied technical-specification attachment describes a conflicting
+  1-byte-ID / 2-byte-length format; do not use its framing for this parser
 
 ### IMSI Patching Process
-1. Validate VXP is valid ELF file
-2. Calculate metadata section offset from ELF headers
-3. Parse existing tags to find/replace IMSI tag
-4. Insert new IMSI tag (15 digits prefixed with '9', null-terminated)
-5. Return modified binary data
+1. Validate the VDE10 trailer and its absolute tag-table offset
+2. Parse bounded 32-bit ID/length entries through the zero/zero end entry
+3. Update or append tag `0x12` with exactly 16 ASCII bytes (`9` + 15 digits)
+4. Normalize the app ID and key ID fields used by this patching format
+5. Clear the 64-byte signature block and verify the output can be reparsed
 
 ### Security Considerations
 - Files processed in memory (no disk storage)
