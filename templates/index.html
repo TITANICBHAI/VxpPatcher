@@ -169,7 +169,7 @@
 <body>
     <div class="container">
         <h1>VXP Patcher</h1>
-        <p class="subtitle">Patch VXP files for MRE phones (Nokia 5310, 225, etc.)</p>
+        <p class="subtitle">Bind a MediaTek MRE .vxp app to your SIM's IMSI (needed on Nokia Series 30+ phones)</p>
         
         {% if error %}
         <div class="error">{{ error }}</div>
@@ -183,8 +183,8 @@
         <form method="POST" action="/patch" enctype="multipart/form-data" id="patchForm">
             <div class="form-group">
                 <label for="imsi">IMSI Number:</label>
-                <input type="text" id="imsi" name="imsi" maxlength="15" pattern="[0-9]{15}" required placeholder="Enter 15-digit IMSI">
-                <p class="hint">Your SIM card's IMSI number (15 digits)</p>
+                <input type="text" id="imsi" name="imsi" maxlength="15" pattern="[0-9]{14,15}" required placeholder="Enter your 15-digit IMSI">
+                <p class="hint">The IMSI of the SIM the phone will use: slot 1, or slot 2 if slot 1 is empty. Usually 15 digits. This is not your IMEI.</p>
             </div>
             
             <div class="form-group">
@@ -197,7 +197,7 @@
         </form>
         
         <div class="warning">
-            <p><strong>Privacy Warning:</strong> Your IMSI is a unique identifier tied to your SIM card. Never share it with untrusted parties as it can be used to track your location or identity. This tool processes files locally and does not store your IMSI.</p>
+            <p><strong>Privacy Warning:</strong> Your IMSI is a unique identifier tied to your SIM card. Never share it with untrusted parties as it can be used to track your location or identity. Your IMSI and your file are sent to this server, patched, and sent straight back; this app does not store or log them. To keep your IMSI on your own computer, run your own copy (see the README).</p>
         </div>
         
         <div class="info">
@@ -205,31 +205,22 @@
             
             <div class="method">
                 <div class="method-title">Method 1: Android Phone Settings</div>
-                <p>1. Insert SIM into Android phone</p>
-                <p>2. Go to: Settings → About phone → Status → IMSI</p>
-                <p>3. Copy the 15-digit number</p>
+                <p>1. Insert the SIM into an Android phone</p>
+                <p>2. Look under Settings → About phone → SIM status (the path differs between phones and some do not show the IMSI)</p>
+                <p>3. Copy the number labelled IMSI</p>
             </div>
-            
+
             <div class="method">
-                <div class="method-title">Method 2: Using ADB (Android Debug Bridge)</div>
-                <p>Connect phone to computer and run:</p>
-                <p><code>adb shell service call iphonesubinfo 1</code></p>
-                <p>Then extract the 15-digit IMSI from the output</p>
+                <div class="method-title">Method 2: SIM Info Apps (Android 9 or older)</div>
+                <p>A SIM info app from Google Play can show the IMSI on Android 9 or older. From Android 10 ordinary apps cannot read it, so these apps cannot show it there.</p>
             </div>
-            
+
             <div class="method">
-                <div class="method-title">Method 3: Dial Code (Some Devices)</div>
-                <p>Try dialing: <code>*#06#</code> or <code>*#*#4636#*#*</code></p>
-                <p>Look for "IMSI" in the device info (not all phones support this)</p>
+                <div class="method-title">Do not use your IMEI</div>
+                <p>The IMEI identifies the phone, not the SIM, and it is also 15 digits. Dialing <code>*#06#</code> shows the IMEI, and on many Android versions so does <code>adb shell service call iphonesubinfo 1</code>. A file patched with the IMEI will not match your SIM.</p>
             </div>
-            
-            <div class="method">
-                <div class="method-title">Method 4: SIM Card Reader Apps</div>
-                <p>Install a SIM info app from Google Play Store</p>
-                <p>Examples: "SIM Card Info" or "Phone and SIM Info"</p>
-            </div>
-            
-            <p style="margin-top: 15px;"><strong>Note:</strong> The patched VXP will only work on phones using the SIM card with this IMSI number. Browsers cannot automatically read IMSI for security reasons.</p>
+
+            <p style="margin-top: 15px;"><strong>Note:</strong> The patched VXP will only work on a phone that has the SIM with this IMSI in slot 1 (or in slot 2 when slot 1 is empty). Browsers cannot read the IMSI for you.</p>
         </div>
     </div>
     
@@ -263,9 +254,9 @@
                 
                 if (form.addEventListener) {
                     form.addEventListener('submit', function(e) {
-                        if (imsiInput.value.length !== 15) {
+                        if (imsiInput.value.length < 14 || imsiInput.value.length > 15) {
                             e.preventDefault();
-                            alert('IMSI must be exactly 15 digits!');
+                            alert('IMSI must be 14 or 15 digits!');
                             return false;
                         }
                         

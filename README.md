@@ -1,12 +1,12 @@
 # VXP Patcher
 
-A web-based tool to patch VXP files with IMSI numbers for MediaTek MRE phones (Nokia 5310, 225, 220, etc.).
+A web-based tool that binds a MediaTek MRE `.vxp` app to your SIM's IMSI. Nokia Series 30+ phones refuse to run a `.vxp` unless it carries the IMSI of the SIM that is in the phone.
 
 ## Features
 
-- Simple HTML interface (works on feature phones without JavaScript)
+- Simple HTML interface (the form works on feature-phone browsers without JavaScript)
 - Server-side VXP file processing
-- Patches IMSI tags into VXP application files
+- Changes only the two tags the IMSI binding needs and keeps every other byte of the file (see Technical Details)
 - Instant download of patched files
 - Docker support for easy deployment
 
@@ -16,17 +16,22 @@ VXP files are executable applications for MediaTek's MRE (MAUI Runtime Environme
 
 ## How to Use
 
-1. Find your IMSI number:
-   - On Android: Settings → About phone → Status → IMSI
-   - Or use ADB: `adb shell service call iphonesubinfo 1`
+1. Find the IMSI of the SIM the phone will use. It is usually 15 digits.
+   - On Android: Settings → About phone → SIM status. The path differs between phones and some do not show the IMSI.
+   - SIM info apps can show it on Android 9 or older. From Android 10 ordinary apps cannot read it.
+   - Do not use the IMEI. Dialing `*#06#` shows the IMEI, and on many Android versions so does `adb shell service call iphonesubinfo 1`. An IMEI also has 15 digits, but a file patched with it will not match your SIM.
 
-2. Visit the website and enter your 15-digit IMSI
+2. Visit the website and enter the IMSI (spaces and hyphens are ignored)
 
 3. Upload your .vxp file
 
 4. Click "Patch!" and download the patched file
 
-5. Copy the patched VXP to your phone's SD card and install it
+5. Copy the patched VXP to your phone's SD card and install it. The phone checks the SIM in slot 1, or the SIM in slot 2 when slot 1 is empty.
+
+## Privacy
+
+Your IMSI and the file are sent to the server that runs this app, patched, and sent straight back. The app does not store or log them, but whoever hosts it can see the traffic it receives. For full privacy run your own copy (see Local Development).
 
 ## Local Development
 
@@ -36,6 +41,13 @@ python app.py
 ```
 
 Visit `http://localhost:5000`
+
+### Tests
+
+```bash
+pip install pytest
+python -m pytest
+```
 
 ## Docker Deployment
 
@@ -78,34 +90,38 @@ Render will build and deploy your application automatically!
 - `PORT` - Server port (default: 5000)
 - `SESSION_SECRET` - Flask session secret (auto-generated on Render)
 
-## Supported Phones
+## Which Phones Need This
 
-- Nokia 215, 220, 225, 230
-- Nokia 5310 (2020)
-- Nokia 106, 108
-- Other MediaTek MRE-based feature phones
+Nokia Series 30+ phones only run an MRE app that is signed for the SIM's IMSI. The Legacy Portable Computing Wiki documents the signature/IMSI requirement for the Nokia 230, and for the Nokia 220 on current firmware (early firmware can bypass it). The earlier model list in this README had no source and was removed, and this project has not run patched files on a phone.
 
 ## Technical Details
 
-The patcher supports the VDE10-footer VXP layout represented by the supplied
-patcher implementation. Its tag table uses little-endian 32-bit tag IDs and
-lengths, ends with a zero-ID/zero-length entry, and is located through the
-footer's absolute offset. It does not guess the metadata location from ELF
-section headers. Unsupported or malformed layouts are rejected without
-producing a patched download.
+A `.vxp` is a payload (an ELF or compressed image), a tag table and a certificate envelope. The tag table is a run of little-endian `u32 id, u32 length, value` entries that ends with a zero id and a zero length. The last 12 bytes of the file are `u32 table offset, u32 0, u32 0`. The MRE SDK defines two certificate headers (64-byte and 128-byte signature); both end with the table offset and 8 reserved bytes, so the patcher finds the table from the end of the file and does not need the envelope. It does not guess the metadata location from ELF section headers. A file whose table is out of bounds, unterminated or missing is rejected without producing a download.
 
-For an IMSI-bound file, the patcher writes tag `0x12` as exactly 16 ASCII bytes:
-`9` followed by the 15-digit IMSI, with no NUL terminator. It preserves the
-payload and non-signature footer fields, normalizes the app/key IDs used by this
-format, and clears the signature bytes because they are no longer valid after
-modification. A patched file is intended for the matching SIM; the supplied MRE
-documentation notes that simulator behavior may differ from target handsets.
+For developer (IMSI-bound) signing the patcher changes exactly two tags:
 
-The attached `mre_vxpatch_technical_specification` describes a conflicting
-1-byte-ID/2-byte-length format. The public [MRE tag-format reference](https://lpcwiki.miraheze.org/wiki/MediaTek_MRE/Tag_format)
-instead describes 4-byte IDs and 4-byte lengths. This app follows the latter
-tag framing and the VDE10-footer structure in its parser; actual handset
-validation still requires a real VXP sample and target device.
+- Tag `0x02`, the application ID, becomes `0xFFFFFFFF`. Only the first four bytes change; a tag shorter than four bytes is left alone and reported as a warning.
+- Tag `0x12`, the IMSI, becomes the ASCII text `9` followed by the IMSI digits, with no terminator and the length field updated. The leading `9` is required by MRE. If the file has a `0x02` tag but no `0x12` tag, one is added; the reference signing tools do not handle that case and it has not been tried on a phone. A file with neither tag is refused.
+
+Everything else is kept byte for byte: the payload, all other tags (including the key ID index `0x03`), the signature and the envelope. The result is parsed again and compared with the input before it is returned.
+
+The open-source MRE build scripts write a trailing NUL after the IMSI string, while the open-source signing tools (`vxp-dev-sign`, `vxpsign.py`) write none. This patcher follows the signing tools, and neither form has been tried on a handset by this project.
+
+IMSI input is 14 or 15 digits. A 16-digit value that already starts with `9` is used as it is.
+
+The tag ids are listed in the public [MRE tag-format reference](https://lpcwiki.miraheze.org/wiki/MediaTek_MRE/Tag_format). An attachment that describes 1-byte ids and 2-byte lengths was considered earlier and not used; the 4-byte framing here matches the build tools and signers.
+
+## Comparing with vxpatch.luxferre.top
+
+[vxpatch.luxferre.top](https://vxpatch.luxferre.top/) patches in the browser, while this app patches on the server. Its "Read IMSI" button is not implemented here. The site's script was not available when this was written, so this patcher follows the two-tag rule of the open-source signers rather than the site's own code.
+
+To check that both give the same file, patch one original on the site and with this app using the same IMSI, then run:
+
+```bash
+python tools/compare_reference.py original.vxp site-patched.vxp YOUR_IMSI
+```
+
+It reports `Identical` or lists the tags that differ.
 
 ## License
 

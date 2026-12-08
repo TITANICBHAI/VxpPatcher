@@ -1,7 +1,7 @@
 import os
 from flask import Flask, request, render_template, send_file
 from werkzeug.utils import secure_filename
-from vxp_patcher import VXPPatcher
+from vxp_patcher import VXPError, VXPPatcher, normalize_imsi
 import io
 
 app = Flask(__name__)
@@ -31,9 +31,11 @@ def patch():
     if not imsi:
         return render_template('index.html', error='IMSI number is required')
     
-    if not imsi.isdigit() or len(imsi) != 15:
-        return render_template('index.html', error='IMSI must be exactly 15 digits')
-    
+    try:
+        normalize_imsi(imsi)
+    except VXPError as e:
+        return render_template('index.html', error=str(e))
+
     if not allowed_file(file.filename):
         return render_template('index.html', error='Only .vxp files are allowed')
     
@@ -55,10 +57,14 @@ def patch():
             download_name=patched_filename
         )
         
-    except ValueError as e:
+    except VXPError as e:
         return render_template('index.html', error=str(e))
-    except Exception as e:
-        return render_template('index.html', error=f'Error processing file: {str(e)}')
+    except Exception:
+        app.logger.exception('Unexpected error while patching an uploaded file')
+        return render_template(
+            'index.html',
+            error='Something went wrong while processing the file. Nothing was changed.'
+        )
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))
