@@ -366,6 +366,47 @@ class RejectionTests(unittest.TestCase):
         self.assertEqual(patcher.get_patched_data(), data)
 
 
+class ResultCheckTests(unittest.TestCase):
+    """The patcher compares its own result with the plan and refuses to return anything else."""
+
+    def setUp(self):
+        self.source = make_vxp()
+        self.patcher = VXPPatcher(self.source)
+        self.patcher.patch_imsi(IMSI)
+        self.good = self.patcher.get_patched_data()
+
+    def flipped(self, offset):
+        data = bytearray(self.good)
+        data[offset] ^= 0x01
+        return bytes(data)
+
+    def test_the_real_result_passes_the_check(self):
+        self.patcher._verify(self.good, IMSI_TAG)
+
+    def test_a_changed_payload_fails_the_check(self):
+        with self.assertRaises(VXPError):
+            self.patcher._verify(self.flipped(0), IMSI_TAG)
+
+    def test_a_changed_signature_fails_the_check(self):
+        with self.assertRaises(VXPError):
+            self.patcher._verify(self.flipped(len(self.good) - 30), IMSI_TAG)
+
+    def test_a_different_imsi_value_fails_the_check(self):
+        with self.assertRaises(VXPError):
+            self.patcher._verify(self.good, b"9000000000000000")
+
+    def test_an_unreadable_result_fails_the_check(self):
+        with self.assertRaises(VXPError):
+            self.patcher._verify(b"\x00" * 64, IMSI_TAG)
+
+    def test_nothing_is_returned_when_the_check_fails(self):
+        patcher = VXPPatcher(self.source)
+        with mock.patch.object(VXPPatcher, "_verify", side_effect=VXPError("forced")):
+            with self.assertRaises(VXPError):
+                patcher.patch_imsi(IMSI)
+        self.assertEqual(patcher.get_patched_data(), self.source)
+
+
 def load_compare_tool():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools", "compare_reference.py")
     spec = importlib.util.spec_from_file_location("compare_reference", path)
@@ -502,6 +543,13 @@ class FlaskRouteTests(unittest.TestCase):
     def test_rejects_other_extensions(self):
         self.assert_error(self.post(make_vxp(), name="sample.bin"), "Only .vxp files")
 
+    def test_rejects_uploads_over_the_size_limit(self):
+        response = self.post(b"\x00" * (17 * 1024 * 1024))
+        self.assertEqual(response.status_code, 413)
+
+    def test_large_uploads_under_the_limit_are_judged_on_their_content(self):
+        self.assert_error(self.post(b"\x00" * (15 * 1024 * 1024)), "Nothing was changed")
+
     def test_reports_unsupported_files_without_a_download(self):
         self.assert_error(self.post(b"\x7fELF" + b"\x00" * 200), "Nothing was changed")
 
@@ -515,6 +563,7 @@ class FlaskRouteTests(unittest.TestCase):
     def test_form_page_matches_the_accepted_imsi_lengths(self):
         page = self.client.get("/").data
         self.assertIn(b'pattern="[0-9]{14,15}"', page)
+        self.assertIn(b"14-digit", page)
         self.assertNotIn(b"processes files locally", page)
         self.assertIn(b"IMEI", page)
 
