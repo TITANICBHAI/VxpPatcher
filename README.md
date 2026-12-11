@@ -107,7 +107,7 @@ Everything else is kept byte for byte: the payload, all other tags (including th
 
 The open-source MRE build scripts write a trailing NUL after the IMSI string, while the open-source signing tools (`vxp-dev-sign`, `vxpsign.py`) write none. This patcher follows the signing tools, and neither form has been tried on a handset by this project.
 
-IMSI input is 14 or 15 digits. A 16-digit value that already starts with `9` is used as it is.
+IMSI input is 14 or 15 digits. A 16-digit value that already starts with `9` is used as it is. A 14- or 15-digit value always gets the `9` in front, even when the IMSI itself starts with `9`: `vxpsign.py` does the same, while `vxp-dev-sign` leaves such an IMSI without the extra `9`. The documentation read for this project describes the prefix only for 15-digit IMSIs. A 14-digit IMSI gets the same prefix in both signing tools and here, but nothing confirms that a phone accepts the result.
 
 The tag ids are listed in the public [MRE tag-format reference](https://lpcwiki.miraheze.org/wiki/MediaTek_MRE/Tag_format). An attachment that describes 1-byte ids and 2-byte lengths was considered earlier and not used; the 4-byte framing here matches the build tools and signers.
 
