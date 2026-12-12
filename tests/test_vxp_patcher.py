@@ -1,9 +1,13 @@
 import contextlib
+import html.parser
 import importlib.util
 import io
+import json
 import os
 import random
+import shutil
 import struct
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -566,6 +570,86 @@ class FlaskRouteTests(unittest.TestCase):
         self.assertIn(b"14-digit", page)
         self.assertNotIn(b"processes files locally", page)
         self.assertIn(b"IMEI", page)
+
+
+class _FormPage(html.parser.HTMLParser):
+    """Picks the inline script and the IMSI box's maxlength out of the form page."""
+
+    def __init__(self):
+        super().__init__()
+        self.script = ""
+        self.imsi_maxlength = None
+        self._in_script = False
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "script":
+            self._in_script = True
+        if tag == "input" and attrs.get("id") == "imsi" and attrs.get("maxlength") is not None:
+            self.imsi_maxlength = int(attrs["maxlength"])
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self._in_script = False
+
+    def handle_data(self, data):
+        if self._in_script:
+            self.script += data
+
+
+class ImsiFieldScriptTests(unittest.TestCase):
+    """What a visitor is left with after pasting into the IMSI box and pressing Patch.
+
+    The page's own script runs under Node against a small stand-in for the page
+    (tests/imsi_field_harness.js), so these are skipped where Node is missing.
+    A browser cuts pasted text to the box's maxlength before the script sees it,
+    and that attribute counts every character, spaces and dashes included.
+    """
+
+    HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "imsi_field_harness.js")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.node = shutil.which("node")
+        if cls.node is None:
+            raise unittest.SkipTest("Node.js is not installed")
+        page = _FormPage()
+        page.feed(app.test_client().get("/").get_data(as_text=True))
+        cls.script = page.script
+        cls.maxlength = page.imsi_maxlength
+
+    def paste_and_submit(self, pastes):
+        request = json.dumps({"script": self.script, "maxlength": self.maxlength, "pastes": pastes})
+        done = subprocess.run(
+            [self.node, self.HARNESS],
+            input=request,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=60,
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_pasted_values_are_kept_whole_and_judged_by_their_digits(self):
+        cases = [
+            # pasted text, box afterwards, is the submit stopped?
+            ("404450123456789", "404450123456789", False),
+            ("21401123456789", "21401123456789", False),
+            ("404450 123456789", "404450123456789", False),  # 16 characters, 15 digits
+            ("404-450-123456-789", "404450123456789", False),  # 18 characters, 15 digits
+            ("abc4044501234567x89", "404450123456789", False),  # letters are dropped
+            ("4044501234567", "4044501234567", True),  # 13 digits
+            ("9404450123456789", "9404450123456789", True),  # 16 digits: the 9 is already in
+            ("1234567890123456789", "1234567890123456789", True),  # 19 digits: a SIM card number?
+        ]
+        results = self.paste_and_submit([pasted for pasted, _, _ in cases])
+        self.assertEqual(len(results), len(cases))
+        for (pasted, value, stopped), result in zip(cases, results):
+            with self.subTest(pasted=pasted):
+                self.assertEqual(result["value"], value)
+                self.assertEqual(result["blocked"], stopped)
+                if stopped:
+                    self.assertIn(str(len(value)), result["alert"])
 
 
 if __name__ == "__main__":

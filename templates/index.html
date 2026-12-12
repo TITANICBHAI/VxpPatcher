@@ -183,7 +183,7 @@
         <form method="POST" action="/patch" enctype="multipart/form-data" id="patchForm">
             <div class="form-group">
                 <label for="imsi">IMSI Number:</label>
-                <input type="text" id="imsi" name="imsi" maxlength="15" pattern="[0-9]{14,15}" required placeholder="Enter your 15-digit IMSI">
+                <input type="text" id="imsi" name="imsi" pattern="[0-9]{14,15}" required placeholder="Enter your 15-digit IMSI">
                 <p class="hint">The IMSI of the SIM the phone will use: slot 1, or slot 2 if slot 1 is empty. Usually 15 digits (a 14-digit IMSI is accepted too, but it is not confirmed to work on a phone). This is not your IMEI.</p>
             </div>
             
@@ -246,9 +246,6 @@
                 if (imsiInput.addEventListener) {
                     imsiInput.addEventListener('input', function() {
                         this.value = this.value.replace(/[^0-9]/g, '');
-                        if (this.value.length > 15) {
-                            this.value = this.value.slice(0, 15);
-                        }
                     });
                 }
                 
@@ -256,7 +253,7 @@
                     form.addEventListener('submit', function(e) {
                         if (imsiInput.value.length < 14 || imsiInput.value.length > 15) {
                             e.preventDefault();
-                            alert('IMSI must be 14 or 15 digits!');
+                            alert('IMSI must be 14 or 15 digits! You entered ' + imsiInput.value.length + '.');
                             return false;
                         }
                         
