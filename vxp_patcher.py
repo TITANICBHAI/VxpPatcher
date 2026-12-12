@@ -202,7 +202,7 @@ class VXPPatcher:
         if not has_imsi:
             out[info.end_pos:info.end_pos] = struct.pack("<II", TAG_IMSI, len(imsi)) + imsi
             changes.append("IMSI tag 0x12 added (the file had none)")
-            warnings.append("The file had no IMSI tag, so one was added. This is untested on a phone.")
+            warnings.append("This file has no IMSI tag (0x12); adding one is untested on a phone.")
 
         output = bytes(out)
         self._verify(output, imsi)

@@ -100,8 +100,8 @@ A `.vxp` is a payload (an ELF or compressed image), a tag table and a certificat
 
 For developer (IMSI-bound) signing the patcher changes exactly two tags:
 
-- Tag `0x02`, the application ID, becomes `0xFFFFFFFF`. Only the first four bytes change; a tag shorter than four bytes is left alone and reported as a warning.
-- Tag `0x12`, the IMSI, becomes the ASCII text `9` followed by the IMSI digits, with no terminator and the length field updated. The leading `9` is required by MRE. If the file has a `0x02` tag but no `0x12` tag, one is added; the reference signing tools do not handle that case and it has not been tried on a phone. A file with neither tag is refused.
+- Tag `0x02`, the application ID, becomes `0xFFFFFFFF`. Only the first four bytes change. If the tag is missing or shorter than four bytes the patcher cannot do this and records a warning, and the web page then refuses the file: it says the file was not patched and offers no download.
+- Tag `0x12`, the IMSI, becomes the ASCII text `9` followed by the IMSI digits, with no terminator and the length field updated. The leading `9` is required by MRE. If the file has no `0x12` tag, `vxpsign.py` refuses it and `vxp-dev-sign` writes a file without an IMSI tag. The patcher library can add the tag (with a warning; this has not been tried on a phone), but the web page refuses such a file as well. A file with neither tag is refused.
 
 Everything else is kept byte for byte: the payload, all other tags (including the key ID index `0x03`), the signature and the envelope. The result is parsed again and compared with the input before it is returned.
 

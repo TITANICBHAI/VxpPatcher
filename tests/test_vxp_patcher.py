@@ -523,7 +523,12 @@ class FlaskRouteTests(unittest.TestCase):
         self.assertEqual(response.data, reference_sign(source, IMSI))
 
     def test_accepts_every_supported_layout(self):
+        # The patcher warns about these two, so the page refuses them (see the
+        # test_refuses_* tests below) instead of handing back a download.
+        refused = {"no app id tag", "app id tag of 2 bytes"}
         for name, source in realistic_files().items():
+            if name in refused:
+                continue
             with self.subTest(file=name):
                 response = self.post(source)
                 self.assertEqual(response.data, reference_sign(source, IMSI))
@@ -563,6 +568,21 @@ class FlaskRouteTests(unittest.TestCase):
                 response = self.post(make_vxp())
         self.assert_error(response, "Something went wrong")
         self.assertNotIn(b"secret detail", response.data)
+
+    def test_refuses_a_file_without_an_imsi_tag(self):
+        response = self.post(make_vxp(mre_makefile_tags(imsi=None)))
+        self.assert_error(response, "was not patched")
+        self.assertIn(b"0x12", response.data)
+
+    def test_refuses_a_file_without_an_app_id_tag(self):
+        response = self.post(make_vxp(mre_makefile_tags(app_id=None, key_index=None)))
+        self.assert_error(response, "was not patched")
+        self.assertIn(b"0x02", response.data)
+
+    def test_refuses_a_file_with_a_short_app_id_tag(self):
+        response = self.post(make_vxp([(TAG_IMSI, b"x\x00"), (TAG_APP_ID, b"\x01\x02")]))
+        self.assert_error(response, "was not patched")
+        self.assertIn(b"0x02", response.data)
 
     def test_form_page_matches_the_accepted_imsi_lengths(self):
         page = self.client.get("/").data

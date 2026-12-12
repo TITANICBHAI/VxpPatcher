@@ -44,8 +44,15 @@ def patch():
         
         patcher = VXPPatcher(vxp_data)
         patcher.patch_imsi(imsi)
+        if patcher.warnings:
+            return render_template(
+                'index.html',
+                error='This file does not have the layout the patch expects, so it '
+                      'was not patched. ' + ' '.join(patcher.warnings) +
+                      ' Nothing was changed.'
+            )
         patched_data = patcher.get_patched_data()
-        
+
         original_filename = secure_filename(file.filename)
         filename_without_ext = original_filename.rsplit('.', 1)[0]
         patched_filename = f"{filename_without_ext}_patched.vxp"
