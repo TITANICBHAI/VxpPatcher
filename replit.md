@@ -5,14 +5,19 @@ A server-side VXP patcher web application that binds MediaTek MRE VXP files to a
 
 ## Project Status
 - **Created:** November 7, 2025
-- **Stack:** Python Flask + HTML (no JavaScript)
+- **Stack:** Python Flask + HTML (plus a small optional ES5 script; the form works without it)
 - **Deployment Target:** Render (via Dockerfile)
 
 ## Recent Changes
+- December 12, 2026: Review fixes
+  - The IMSI box no longer cuts pasted text (the old `maxlength` counted spaces and dashes, so a pasted IMSI could silently lose a digit); a wrong length now says how many digits were entered
+  - A file whose tag `0x02` is missing or shorter than four bytes, or that has no tag `0x12`, is refused with a message instead of being returned as a download
+  - Tests added for the form script (run under Node when it is installed), the refusals, the leading `9` rule and the download name
+
 - December 8, 2026: Patcher aligned with the MRE tag layout and the open-source signers
   - Table located from the offset 12 bytes before the end of the file; both envelope sizes (86 and 150 bytes), a bare tail and extra bytes before the envelope are accepted
   - Only tag `0x02` (app ID) and tag `0x12` (IMSI) are changed; signature, key ID index `0x03` and everything else are kept byte for byte
-  - IMSI input is 14 or 15 digits (or 16 starting with `9`)
+  - IMSI input is 14 or 15 digits; the server also takes 16 digits that start with `9` (the form itself accepts 14 or 15)
   - Page text corrected: processing is server-side, and the IMEI is not the IMSI
   - Unexpected errors are logged, not shown to the user
   - Tests build realistic packages and compare against an independent restatement of the signing rule; `tools/compare_reference.py` checks a file patched elsewhere
@@ -112,7 +117,7 @@ A server-side VXP patcher web application that binds MediaTek MRE VXP files to a
 1. Locate and validate the tag table through the offset 12 bytes before the end
 2. Parse bounded 32-bit ID/length entries through the zero/zero end entry
 3. Set the first four bytes of tag `0x02` to `0xFFFFFFFF`
-4. Replace every tag `0x12` value with 16 ASCII bytes (`9` + IMSI) and update its length; add the tag if it is missing
+4. Replace every tag `0x12` value with the ASCII text `9` + IMSI (16 bytes for a 15-digit IMSI) and update its length. If the tag is missing the library adds it with a warning, and the web page refuses such a file
 5. Re-parse the output and check that only those tags changed
 
 ### Security Considerations

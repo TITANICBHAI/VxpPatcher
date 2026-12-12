@@ -178,11 +178,12 @@ def walk_tags(data):
 
 
 def reference_sign(data, imsi_digits):
-    """Independent oracle: the signing rule used by vxpsign.py / vxp-dev-sign.
+    """Independent oracle: the signing rule of vxpsign.py.
 
     Tag 0x02 (>= 4 bytes) -> first four bytes 0xFF; every tag 0x12 -> ASCII
     "9" + IMSI with its length field updated. Nothing else changes. Returns
-    None if there is no tag 0x12 (vxpsign refuses such files).
+    None if there is no tag 0x12 (vxpsign refuses such files). vxp-dev-sign
+    gives the same file on most inputs but not all (see the README).
     """
     value = b"9" + imsi_digits.encode("ascii")
     out = bytearray(data)

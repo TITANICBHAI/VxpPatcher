@@ -289,6 +289,12 @@ class NormalizeImsiTests(unittest.TestCase):
     def test_keeps_an_existing_prefix(self):
         self.assertEqual(normalize_imsi("9404450123456789"), IMSI_TAG)
 
+    def test_an_imsi_that_starts_with_nine_still_gets_the_prefix(self):
+        # The tag always holds "9" + IMSI. vxpsign.py does this too; vxp-dev-sign skips the
+        # prefix when the IMSI itself starts with 9, which would make the phone's comparison fail.
+        self.assertEqual(normalize_imsi("901550123456789"), b"9901550123456789")
+        self.assertEqual(normalize_imsi("90155012345678"), b"990155012345678")
+
     def test_accepts_an_integer(self):
         self.assertEqual(normalize_imsi(404450123456789), IMSI_TAG)
 
@@ -521,6 +527,12 @@ class FlaskRouteTests(unittest.TestCase):
         self.assertIn("sample_patched.vxp", response.headers["Content-Disposition"])
         self.assertEqual(tag_dict(response.data)[TAG_IMSI], IMSI_TAG)
         self.assertEqual(response.data, reference_sign(source, IMSI))
+
+    def test_download_name_is_cleaned_up(self):
+        response = self.post(make_vxp(), name="../../evil.vxp")
+        self.assertEqual(
+            response.headers["Content-Disposition"], "attachment; filename=evil_patched.vxp"
+        )
 
     def test_accepts_every_supported_layout(self):
         # The patcher warns about these two, so the page refuses them (see the

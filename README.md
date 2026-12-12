@@ -107,13 +107,15 @@ Everything else is kept byte for byte: the payload, all other tags (including th
 
 The open-source MRE build scripts write a trailing NUL after the IMSI string, while the open-source signing tools (`vxp-dev-sign`, `vxpsign.py`) write none. This patcher follows the signing tools, and neither form has been tried on a handset by this project.
 
-IMSI input is 14 or 15 digits. A 16-digit value that already starts with `9` is used as it is. A 14- or 15-digit value always gets the `9` in front, even when the IMSI itself starts with `9`: `vxpsign.py` does the same, while `vxp-dev-sign` leaves such an IMSI without the extra `9`. The documentation read for this project describes the prefix only for 15-digit IMSIs. A 14-digit IMSI gets the same prefix in both signing tools and here, but nothing confirms that a phone accepts the result.
+The two signing tools do not give the same file on every input. On 18 test layouts with two IMSIs each, `vxpsign.py` produced the same bytes as this patcher every time, while `vxp-dev-sign` differed in 24 of the 36 cases. Its source shows three causes: it does not add the `9` to an IMSI that already starts with `9`; it skips tags of length zero; and after replacing the IMSI tag it moves on by the old length, so when the new IMSI has a different length the tags after it can be read at the wrong offsets and left unpatched (tag `0x02`, for example). On the seven real packages tried, `vxp-dev-sign` matched this patcher except for IMSIs that start with `9`.
+
+IMSI input is 14 or 15 digits. A 16-digit value that already starts with `9` is used as it is. A 14- or 15-digit value always gets the `9` in front, even when the IMSI itself starts with `9`: `vxpsign.py` does the same, while `vxp-dev-sign` leaves such an IMSI without the extra `9`. The [Mobile Universe page on MediaTek MRE](https://mobileuniverse.miraheze.org/wiki/MediaTek_MRE) describes the prefix as `9` plus a 15-digit IMSI and says the phone checks the SIM in slot 1, or in slot 2 when slot 1 is empty. For a 14-digit IMSI both signing tools add the `9` as well (`vxp-dev-sign` unless the IMSI starts with `9`), but nothing confirms that a phone accepts the result.
 
 The tag ids are listed in the public [MRE tag-format reference](https://lpcwiki.miraheze.org/wiki/MediaTek_MRE/Tag_format). An attachment that describes 1-byte ids and 2-byte lengths was considered earlier and not used; the 4-byte framing here matches the build tools and signers.
 
 ## Comparing with vxpatch.luxferre.top
 
-[vxpatch.luxferre.top](https://vxpatch.luxferre.top/) patches in the browser, while this app patches on the server. Its "Read IMSI" button is not implemented here. The site's script was not available when this was written, so this patcher follows the two-tag rule of the open-source signers rather than the site's own code.
+[vxpatch.luxferre.top](https://vxpatch.luxferre.top/) patches in the browser, while this app patches on the server. Its "Read IMSI" button is not implemented here. The site's script was not available when this was written, so this patcher follows the two-tag rule of the open-source signers rather than the site's own code. Because those two signers disagree on some inputs (see Technical Details), matching one of them does not prove a match with the site.
 
 To check that both give the same file, patch one original on the site and with this app using the same IMSI, then run:
 

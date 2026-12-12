@@ -66,7 +66,7 @@ https://vxp-patcher.onrender.com
 
 ## 🔒 Security Features
 
-- ✅ Files processed in memory only (no disk storage)
+- ✅ Nothing is saved by the app (the web framework holds an upload over about 500 KB in a temporary file while the request runs)
 - ✅ IMSI data never stored
 - ✅ Session secret auto-generated
 - ✅ HTTPS enabled by default on Render
